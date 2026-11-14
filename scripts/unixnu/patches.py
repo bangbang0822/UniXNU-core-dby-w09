@@ -18,7 +18,10 @@ def plan(ctx, modules):
             if not entry or entry.startswith('#'):
                 continue
             if entry.startswith('component:') or entry.partition(':')[0] in ctx.profile_roots:
-                path = resolve_path(ctx, entry, modules)
+                path = resolve_path(ctx, entry, modules, missing_ok=True)
+                if path is None:
+                    log(f'{series.name}:{number}: {entry} not applied: this board does not select that component')
+                    continue
             else:
                 path = series.parent / entry
             path = path.resolve()

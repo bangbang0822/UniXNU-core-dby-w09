@@ -73,15 +73,25 @@ def load(ctx, allow_fetch=False):
     return result
 
 
-def resolve_path(ctx, value, modules=None):
-    """Resolve profile-prefixed paths and component:ID/path references."""
+def resolve_path(ctx, value, modules=None, missing_ok=False):
+    """Resolve profile-prefixed paths and component:ID/path references.
+
+    A profile may name a patch that belongs to a component (component:<ID>/path). A board that does
+    not select that component is not asking for the patch, so it resolves to None when the caller
+    accepts an absent answer (missing_ok); every other caller still treats it as a broken profile.
+    """
     if value.startswith('component:'):
         identifier, sep, relative = value[len('component:'):].partition('/')
         if not sep:
             raise Error(f'component path needs ID/path: {value}')
         modules = modules if modules is not None else getattr(ctx, 'modules', {})
         module = next((m for m in modules.values() if m.name == identifier), None)
-        if not module or module.path is None:
+        if not module:
+            selected = {spec['id'] for spec in getattr(ctx, 'component_specs', [])}
+            if missing_ok and identifier not in selected:
+                return None
+            raise Error(f'component source unavailable: {identifier}; run unixnu fetch')
+        if module.path is None:
             raise Error(f'component source unavailable: {identifier}; run unixnu fetch')
         return module.path / relative
     prefix, separator, relative = value.partition(':')

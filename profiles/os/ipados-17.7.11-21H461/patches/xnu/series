@@ -1,3 +1,10 @@
 arch:../../../patches/xnu/zzz-boot-progress.patch
+# The USB debug console tees printf, IOLog, kprintf and the panic drain onto a CDC-ACM port.
+# It must come after zzz-boot-progress.patch above: that patch hands PE_kputc to
+# boot_progress_putc and returns, so the USB init has to run before that branch or the port
+# would silently capture nothing. A board that does not select QcomXnuUsbDebug skips both
+# lines (scripts/unixnu/patches.py:plan), because the component is what carries them.
+component:QcomXnuUsbDebug/patches/darwin23/0001-qcom-usb-debug-console.patch
+component:QcomXnuUsbDebug/patches/darwin23/0002-qcom-usb-debug-worker.patch
 component:XnuPrelink/patches/xnu-10063.141.1-security-init.patch
 component:XnuPrelink/patches/xnu-10063.141.1-sparse-index.patch
