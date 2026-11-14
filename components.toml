@@ -592,3 +592,98 @@ build = ["{component}/scripts/build.py",
   "--soc", "soc/Sm8250.h",
   "--output", "{tree}/.cache/qcom-usb-debug", "--replace"]
 outputs = ["{tree}/.cache/qcom-usb-debug/libQcomXnuUsbDebug.a"]
+
+[[component]]
+id = "QcomGeniI2c"
+kind = "driver"
+function = "Qualcomm GENI serial-engine I2C master"
+scope = "controller"
+repository = "https://gitee.com/uni-xnu-dby-w09/QcomGeniI2c.git"
+revision = "b1dd9852af5f8a17eed1f73dba0e852546afe67d"
+path = "drivers/QcomGeniI2c"
+hardware = ["Qualcomm GENI I2C"]
+os_abi = ["ipados-17.7.11-21H461"]
+board_dependencies = ["MMIO and DMA callbacks", "clocks and pins"]
+verified_devices = ["dby_w09"]
+dependencies = []
+source_files = ["GeniI2c.c", "GeniI2c.h"]
+runtime_identifiers = ["GeniI2c", "geni_i2c"]
+build_stage = "embedded"
+build = []
+outputs = []
+
+[[component]]
+id = "ShengGpr"
+kind = "driver"
+function = "Qualcomm GPR packet codec over the GLINK adsp_apps channel"
+scope = "protocol"
+repository = "https://gitee.com/uni-xnu-dby-w09/ShengGpr.git"
+revision = "479e1b2d6cb58f0a2c77702ce26f631fcdb4dd19"
+path = "drivers/ShengGpr"
+hardware = ["Qualcomm GPR"]
+os_abi = ["ipados-17.7.11-21H461"]
+board_dependencies = ["GLINK channel adsp_apps"]
+verified_devices = ["sheng"]
+dependencies = []
+source_files = ["ShengGpr.c", "ShengGpr.h"]
+runtime_identifiers = ["ShengGpr", "ar_gpr"]
+build_stage = "embedded"
+build = []
+outputs = []
+
+[[component]]
+id = "ShengAudioReach"
+kind = "driver"
+function = "AudioReach graph-manager commands (APM) for the sheng audio paths"
+scope = "protocol"
+repository = "https://gitee.com/uni-xnu-dby-w09/ShengAudioReach.git"
+revision = "abb1f0323a74bb33a5b7018edf71cebd914279f5"
+path = "drivers/ShengAudioReach"
+hardware = ["AudioReach APM"]
+os_abi = ["ipados-17.7.11-21H461"]
+board_dependencies = ["GPR channel and graph ids"]
+verified_devices = ["sheng"]
+dependencies = []
+source_files = ["ShengAudioReach.c", "ShengAudioReach.h"]
+runtime_identifiers = ["ShengAudioReach", "ar_apm"]
+build_stage = "embedded"
+build = []
+outputs = []
+
+[[component]]
+id = "ShengCs35l43"
+kind = "driver"
+function = "CS35L43 speaker amplifier program runner"
+scope = "driver"
+repository = "https://gitee.com/uni-xnu-dby-w09/ShengCs35l43.git"
+revision = "cbb9877c0b859d2d58affe5838d07e6d21bad672"
+path = "drivers/ShengCs35l43"
+hardware = ["Cirrus CS35L43"]
+os_abi = ["ipados-17.7.11-21H461"]
+board_dependencies = ["I2C addresses 0x40-0x42", "one shared reset line", "secondary MI2S as clock slave"]
+verified_devices = ["sheng"]
+dependencies = []
+source_files = ["ShengCs35l43.c", "ShengCs35l43.h"]
+runtime_identifiers = ["ShengCs35l43", "cs35"]
+build_stage = "embedded"
+build = []
+outputs = []
+
+[[component]]
+id = "ShengPlatformPower"
+kind = "driver"
+function = "Board-side original PMGR ABI qualification (default off)"
+scope = "diagnostic"
+repository = "https://gitee.com/uni-xnu-dby-w09/ShengPlatformPower.git"
+revision = "2132395588cfbf42ed11ac0e11b41c7e1bbe7656"
+path = "drivers/ShengPlatformPower"
+hardware = ["Qualcomm PMGR"]
+os_abi = ["ipados-17.7.11-21H461"]
+board_dependencies = ["the published ApplePMGR nub"]
+verified_devices = ["sheng"]
+dependencies = []
+source_files = ["ShengPlatformPower.cpp"]
+runtime_identifiers = ["ShengPlatformPower", "sheng_pmgr_observation"]
+build_stage = "embedded"
+build = []
+outputs = []
