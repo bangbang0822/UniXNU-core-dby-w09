@@ -115,6 +115,21 @@ def build(ctx, uefi, fd, dtb, ramdisk=None, output=None):
         for key in MKBOOTIMG_FLAGS:
             if key in image:
                 command += [f'--{key}', str(image[key])]
+        # A header version above 1 carries a dtb in the header, and mkbootimg refuses an empty one. The device
+        # config names it ([boot_image] dtb, relative to the UEFI checkout) when the board has a fixed one; the
+        # board's own compiled tree is the fallback, because that is what was appended to the kernel above.
+        if int(image.get('header_version', 0)) > 1:
+            declared = image.get('dtb')
+            dtb_path = None
+            if declared:
+                candidate = Path(uefi) / declared
+                dtb_path = candidate if candidate.is_file() else None
+            dtb_path = dtb_path or Path(dtb)
+            if not dtb_path.is_file():
+                raise Error(f'the device config asks for header version {image["header_version"]} but no dtb was found')
+            command += ['--dtb', str(dtb_path)]
+            if 'dtb_offset' in image:
+                command += ['--dtb_offset', str(image['dtb_offset'])]
         run(command, capture=True)
         report = verify(out, combined, tree, ramdisk_path, image, compression)
     report.update(image_sha256=sha256_file(out), image_bytes=out.stat().st_size, fd_sha256=sha256_file(fd),
