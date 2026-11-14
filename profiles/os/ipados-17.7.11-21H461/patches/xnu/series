@@ -1,3 +1,10 @@
+# zzz-boot-progress.patch places a stage marker inside the XNU_SHENG_PMGR block that
+# sheng-platform-power.patch adds to bsd_init.c. Git applies hunks by context, so that block
+# must exist first: measured 2026-11-14 on the clean lane, zzz-boot-progress.patch alone fails
+# with "patch failed: bsd/kern/bsd_init.c:773" because the earlier patch inserts five lines at
+# 688 and the boot-progress hunk's context moves. The patch guards itself with #if XNU_SHENG_PMGR
+# and is inert on boards that leave the flag off, so carrying it here costs nothing.
+arch:../../../patches/xnu/sheng-platform-power.patch
 arch:../../../patches/xnu/zzz-boot-progress.patch
 # The USB debug console tees printf, IOLog, kprintf and the panic drain onto a CDC-ACM port.
 # It must come after zzz-boot-progress.patch above: that patch hands PE_kputc to
