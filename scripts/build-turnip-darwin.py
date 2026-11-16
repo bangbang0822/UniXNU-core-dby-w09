@@ -38,8 +38,23 @@ if not shutil.which('glslangValidator'):
 
 env = {k: v for k, v in os.environ.items() if not k.startswith(('IR3_', 'FD_MESA_', 'NIR_', 'MESA_SHADER_', 'TU_'))}
 env['PATH'] = str(ROOT / '.cache/mesa-tools/bin') + ':' + str(ROOT / '.cache/mesa-venv/bin') + ':' + env['PATH']
+def driver_dir(name):
+    """The board's Adreno sources: the tree first, then drivers/ and device/drivers/ above it.
+
+    The assembled tree only carries what a device lists as components, and drivers/Adreno740 is
+    board code in the device repository - meson refuses a -Dtu-darwin-abi-dir that does not exist,
+    which is how the 2026-11-16 CI run stopped.
+    """
+    for base in (ROOT, *ROOT.parents):
+        for candidate in (base / 'drivers' / name, base / 'device' / 'drivers' / name):
+            if candidate.is_dir():
+                return candidate
+    sys.exit(f'no drivers/{name} above this build (tried drivers/ and device/drivers/ at every '
+             f'level from the tree up)')
+
+
 options = ['-Dgallium-drivers=', '-Dvulkan-drivers=freedreno', '-Dfreedreno-kmds=darwin',
-           '-Dtu-darwin-abi-dir=' + str(ROOT / 'drivers/Adreno740'), '-Dplatforms=macos', '-Dglx=disabled',
+           '-Dtu-darwin-abi-dir=' + str(driver_dir('Adreno740')), '-Dplatforms=macos', '-Dglx=disabled',
            '-Degl=disabled', '-Dgbm=disabled', '-Dopengl=false', '-Dgles1=disabled', '-Dgles2=disabled',
            '-Dllvm=disabled', '-Dshared-glapi=disabled', '-Dxmlconfig=disabled', '-Dshader-cache=enabled',
            '-Dtools=', '-Dbuild-tests=false', '-Dvideo-codecs=', '-Dvulkan-layers=']
