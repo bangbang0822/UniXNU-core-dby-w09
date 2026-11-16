@@ -228,7 +228,33 @@ def sign_launchd_cache(path):
                 detached_signature_sha256=hashlib.sha256(signature.read_bytes()).hexdigest())
 
 
+def link_board_drivers():
+    """Put the board's Adreno sources where every script here already looks for them.
+
+    The assembled tree only carries what a device lists as components, and drivers/Adreno740 plus
+    drivers/AdrenoMetal are board code: they live in the device repository and have never been
+    copied into the tree. The owner-signed plugin, its Rust bridge and the Turnip build all read
+    them as ROOT/'drivers/...', so one link here fixes all three at once instead of a path change in
+    each script - which is how the 2026-11-16 CI runs failed, one script at a time.
+    """
+    for name in ('Adreno740', 'AdrenoMetal'):
+        target = ROOT / 'drivers' / name
+        if target.exists():
+            continue
+        for base in (ROOT, *ROOT.parents):
+            for source in (base / 'device' / 'drivers' / name, base / 'drivers' / name):
+                if source.is_dir():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.symlink_to(source, target_is_directory=True)
+                    print(f"== drivers/{name}: linked from {source}")
+                    break
+            else:
+                continue
+            break
+
+
 def main():
+    link_board_drivers()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--request', type=Path, required=True)
     request = json.loads(parser.parse_args().request.read_text())
