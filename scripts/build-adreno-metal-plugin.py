@@ -16,6 +16,28 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _driver_dir(name):
+    """The Adreno sources of the board being built.
+
+    In a device repository they live beside the board (`device/drivers/...`) and never reach the
+    assembled tree, which is where a build started by `unixnu` looks first: the tree only carries what
+    the device's board.toml lists as components, and these two are board code. So the tree is tried
+    first, then every directory above it - the CI layout puts the device checkout in the workspace
+    that also holds the core, and a local build puts it anywhere.
+    """
+    for base in (ROOT, *ROOT.parents):
+        for candidate in (base / 'drivers' / name, base / 'device' / 'drivers' / name):
+            if candidate.is_dir():
+                return candidate
+    sys.exit(f'no drivers/{name} anywhere above this build (tried drivers/ and device/drivers/ at '
+             f'every level from the tree up): the board repository owns these sources and the '
+             f'assembled tree does not copy them')
+
+
+ADRENO740 = _driver_dir('Adreno740')
+ADRENOMETAL = _driver_dir('AdrenoMetal')
 # --target ios27: the arm64e build for iPadOS 27 (24A446), whose render server is an arm64e process.
 # --target macos27: the arm64e build for macOS 27 (26C5035r), in the macOS bundle layout (Contents/MacOS).
 parser = argparse.ArgumentParser(description=__doc__)
@@ -40,9 +62,9 @@ sdk = subprocess.check_output(['xcrun', '--sdk', 'macosx' if MACOS else 'iphoneo
 base = ['xcrun', 'clang', '-target', {'ios': 'arm64-apple-ios17.0', 'ios27': 'arm64e-apple-ios27.0', 'macos27': 'arm64e-apple-macos27.0'}[args.target], '-isysroot', sdk, '-O2', '-g', '-Wall', '-Wextra', '-Werror',
         '-fstack-protector-strong']
 source_hash = hashlib.sha256()
-for path in sorted((ROOT / 'drivers/AdrenoMetal').rglob('*')):
+for path in sorted(ADRENOMETAL.rglob('*')):
     if path.is_file() and '.git' not in path.parts and path.suffix in ('.h','.mm','.cpp','.rs','.patch'):
-        source_hash.update(str(path.relative_to(ROOT / 'drivers/AdrenoMetal')).encode())
+        source_hash.update(str(path.relative_to(ADRENOMETAL)).encode())
         source_hash.update(path.read_bytes())
 metal_build_id = source_hash.hexdigest()
 base += ['-DNATIVE_METAL_BUILD_ID="' + metal_build_id + '"']
@@ -76,7 +98,7 @@ if IOS27:
     subprocess.run([objcopy, *[f'--redefine-sym={a}={b}' for a, b in PAC_RENAMES.items()], BRIDGE, pac_bridge], check=True)
     BRIDGE = pac_bridge
     boundary = OUT / 'RustPacBoundary.o'
-    subprocess.run([*base, '-std=c11', '-I', VULKAN_INCLUDE, '-c', ROOT / 'drivers/AdrenoMetal/bridge/RustPacBoundary.c', '-o', boundary],
+    subprocess.run([*base, '-std=c11', '-I', VULKAN_INCLUDE, '-c', ADRENOMETAL / 'bridge/RustPacBoundary.c', '-o', boundary],
                    check=True)
     link_extra = [boundary, '-Wl,-map,' + str(OUT / 'NativeAdrenoMetal.map')]
 pm4 = OUT / 'AdrenoPM4.o'
@@ -87,9 +109,9 @@ exe = code_dir / 'NativeAdrenoMetal'
 PRIME_LIST = ROOT / 'build/prime-list.txt'
 prime_section = [f'-Wl,-sectcreate,__DATA,__primelist,{PRIME_LIST}'] if PRIME_LIST.is_file() else []
 subprocess.run([*(['xcrun', 'clang++'] + base[2:]), '-std=c++17', '-fobjc-arc', '-Wno-deprecated-declarations', '-bundle',
-                '-I', ROOT / 'drivers/Adreno740', '-I', ROOT / 'kits/AdrenoPM4', '-I', VULKAN_INCLUDE, '-I', ROOT / 'build/turnip-smoke',
-                '-x', 'objective-c++', ROOT / 'drivers/AdrenoMetal/NativeAdrenoMetalPlugin.mm',
-                ROOT / 'drivers/AdrenoMetal/NativeBridgeMetalFrontend.mm', '-x', 'none', pm4, BRIDGE,
+                '-I', ADRENO740, '-I', ROOT / 'kits/AdrenoPM4', '-I', VULKAN_INCLUDE, '-I', ROOT / 'build/turnip-smoke',
+                '-x', 'objective-c++', ADRENOMETAL / 'NativeAdrenoMetalPlugin.mm',
+                ADRENOMETAL / 'NativeBridgeMetalFrontend.mm', '-x', 'none', pm4, BRIDGE,
                 *link_extra, '-Wl,-dead_strip', *prime_section, '-lobjc', '-framework', 'Foundation', '-framework', 'Metal', '-framework', 'IOSurface',
                 # macOS: the device class subclasses IOGPU's IOGPUMetalDevice (the SDK's private IOGPU.tbd exports it) and the
                 # IOGPU adapter (IOGPUMetalDeviceShim.h) keeps the accelerator port with IOKit.
@@ -140,10 +162,10 @@ entitlements.write_bytes(plistlib.dumps({'com.apple.private.security.no-containe
                                          'com.apple.private.logging.admin': True, 'com.apple.private.logging.diagnostic': True,
                                          'com.apple.private.logging.stream': True}))
 daemon = OUT / 'adrenoprobed'
-subprocess.run(['xcrun', 'clang++', *base[2:], '-std=c++17', '-I', ROOT / 'drivers/Adreno740', '-I', ROOT / 'kits/AdrenoPM4', '-I', VULKAN_INCLUDE,
+subprocess.run(['xcrun', 'clang++', *base[2:], '-std=c++17', '-I', ADRENO740, '-I', ROOT / 'kits/AdrenoPM4', '-I', VULKAN_INCLUDE,
                 '-I', ROOT / 'build/turnip-smoke',
-                ROOT / 'drivers/AdrenoMetal/NativeAdrenoProbeDaemon.cpp', '-x', 'objective-c++', '-fobjc-arc',
-                ROOT / 'drivers/AdrenoMetal/NativeOsLogExport.mm', '-x', 'none', pm4, '-framework', 'Foundation', '-lz', '-o', daemon], check=True)
+                ADRENOMETAL / 'NativeAdrenoProbeDaemon.cpp', '-x', 'objective-c++', '-fobjc-arc',
+                ADRENOMETAL / 'NativeOsLogExport.mm', '-x', 'none', pm4, '-framework', 'Foundation', '-lz', '-o', daemon], check=True)
 subprocess.run(['codesign', '--force', '--sign', '-', '--pagesize', '4096', '--identifier', 'org.blu-sharky.adrenoprobed',
                 '--entitlements', entitlements, daemon], check=True)
 actual = plistlib.loads(subprocess.check_output(['codesign', '-d', '--entitlements', ':-', str(daemon)], stderr=subprocess.DEVNULL))
