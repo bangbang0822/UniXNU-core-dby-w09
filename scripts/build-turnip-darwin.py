@@ -65,6 +65,10 @@ if args.target in ('ios', 'ios27', 'macos27'):
     find = lambda tool: read(['xcrun', '--sdk', sdk_name, '--find', tool])
     triple = {'ios': 'arm64-apple-ios17.0', 'ios27': 'arm64e-apple-ios27.0', 'macos27': 'arm64e-apple-macos27.0'}[args.target]
     flags = ['-target', triple, '-isysroot', sdk, '-fstack-protector-strong']
+    # Chained fixups, because macho-self-bind-weak-imports.py only rewrites that format and the ld
+    # on a current Xcode image does not emit them for -platform iphoneos unless asked. Link
+    # arguments only: on a compile line clang warns that -Wl, is an unused linker input.
+    link_flags = flags + ['-Wl,-fixup_chains']
     cross = ROOT / ('build/mesa-tu-%s.cross' % args.target)
     cross.parent.mkdir(exist_ok=True)
     cross.write_text(
@@ -72,8 +76,9 @@ if args.target in ('ios', 'ios27', 'macos27'):
         % (find('clang'), find('clang++'), find('clang'), find('ar'), find('strip')) +
         "[host_machine]\nsystem = 'darwin'\ncpu_family = 'aarch64'\ncpu = 'arm64'\nendian = 'little'\n"
         "[properties]\nneeds_exe_wrapper = true\n[built-in options]\n" +
-        ''.join('%s = %r\n' % (k, flags) for k in ('c_args', 'cpp_args', 'objc_args', 'c_link_args', 'cpp_link_args',
-                                                    'objc_link_args')))
+        ''.join('%s = %r\n' % (k, values) for k, values in (
+            ('c_args', flags), ('cpp_args', flags), ('objc_args', flags),
+            ('c_link_args', link_flags), ('cpp_link_args', link_flags), ('objc_link_args', link_flags))))
     setup += ['--cross-file', cross]
     # Release with NDEBUG for the tablet: Mesa's default debugoptimized keeps assertions and NIR validation after
     # every pass, which the tablet's pipeline makings paid for (int-143: 58 pipeline states took 68 s). The host
