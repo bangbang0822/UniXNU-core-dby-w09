@@ -70,7 +70,17 @@ def auto_gib(userdata, reserve_mib):
 
 
 def run(*args):
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+    result = subprocess.run(args, capture_output=True, text=True)
+    if result.returncode != 0:
+        # The caller runs this tool with its own output redirected into the build log, so a failing
+        # hdiutil/diskutil command would otherwise surface as a bare CalledProcessError with no
+        # message from the tool that refused - which is exactly how the 2026-11-16 CI run died.
+        sys.stderr.write('command failed: ' + ' '.join(str(a) for a in args) + '\n')
+        sys.stderr.write(result.stdout or '')
+        sys.stderr.write(result.stderr or '')
+        sys.stderr.flush()
+    result.check_returncode()
+    return result.stdout
 
 
 def main():
