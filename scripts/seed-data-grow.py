@@ -114,16 +114,28 @@ def main():
                 handle.seek(offset)
                 handle.write(data)
         attached = run('hdiutil', 'attach', '-imagekey', 'diskimage-class=CRawDiskImage', '-nomount', '-nobrowse', str(raw))
-        store = re.match(r'(/dev/disk\d+)', attached).group(1).split('/')[-1]
+        match = re.search(r'/dev/(disk\d+)', attached)
+        if not match:
+            sys.exit('hdiutil did not report an attached disk: ' + attached.strip())
+        store = match.group(1)
+        print('grow: attached', attached.strip(), 'store', store, flush=True)
         try:
             listing = plistlib.loads(subprocess.check_output(['diskutil', 'apfs', 'list', '-plist']))
             container = None
             for entry in listing['Containers']:
-                if any(s['DeviceIdentifier'] == store for s in entry.get('PhysicalStores', [])):
-                    container = entry['ContainerReference']
+                reference = entry.get('ContainerReference', '')
+                for physical in entry.get('PhysicalStores', []):
+                    identifier = physical.get('DeviceIdentifier', '')
+                    disk = re.match(r'(disk\d+)', identifier)
+                    print('grow: container', reference, 'store', identifier, 'size', physical.get('Size'), flush=True)
+                    if reference == store or (disk and disk.group(1) == store):
+                        container = reference
+                        break
+                if container:
+                    break
             if not container:
-                sys.exit('No APFS container found on the attached seed')
-            run('diskutil', 'apfs', 'resizeContainer', container, '0')
+                sys.exit('No APFS container found on the attached seed ' + store)
+            print('grow: resized', run('diskutil', 'apfs', 'resizeContainer', container, '0').strip(), flush=True)
         finally:
             subprocess.run(['hdiutil', 'detach', store, '-force'], capture_output=True)
         header = raw.open('rb').read(4096)
