@@ -82,9 +82,23 @@ while index < len(arguments):
     elif not value.startswith('-W'):
         command.append(value)
     index += 1
-command.extend(['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
-                '-Wno-c99-designator', '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion',
-                '-Wno-unnecessary-virtual-specifier', '-I', str(ROOT / '.cache/xnu-work/osfmk')])
+command.extend(['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter'])
+# The compile record names the compiler used for XNU. Probe optional warning
+# suppressions with that compiler: Apple Clang on macos-15 does not recognize
+# -Wno-unnecessary-virtual-specifier, which becomes a build error under -Werror.
+compiler = command[:2] if Path(command[0]).name == 'xcrun' else command[:1]
+for warning in ('-Wno-c99-designator', '-Wno-reorder-init-list',
+                '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier'):
+    probe = subprocess.run([*compiler, '-Werror=unknown-warning-option', warning,
+                            '-x', 'c++', '-fsyntax-only', '-'], input='', text=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if probe.returncode == 0:
+        command.append(warning)
+    elif 'unknown warning option' in probe.stdout.lower() and warning in probe.stdout:
+        print(f'build-arm-driver: compiler does not support {warning}; omitting it', file=sys.stderr)
+    else:
+        raise SystemExit(f'build-arm-driver: warning probe failed for {warning}: {probe.stdout}')
+command.extend(['-I', str(ROOT / '.cache/xnu-work/osfmk')])
 if component in ('NativeVirtioBlock', 'NativeRamBlock', 'NativeUfs'):
     command += ['-I', str(ROOT / 'build/storage-abi/include')]
     if args.verified_root:
