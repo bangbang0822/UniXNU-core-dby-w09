@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,6 +120,17 @@ _verified_root_policies:
     assembly.write_text(assembly.read_text() + bundle_assembly)
 recipe = ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/bsd_init.o.json'
 record = json.loads(recipe.read_text().strip().rstrip(','))
+
+
+def absent_bootstrap_headers(value):
+    directory = Path(value)
+    if not directory.is_absolute():
+        directory = Path(record['directory']) / directory
+    directory = directory.resolve()
+    return (not directory.is_dir() and
+            directory.is_relative_to((ROOT / 'build/xnu/ios-obj/EXPORT_HDRS').resolve()))
+
+
 objects = []
 for source in (ROOT / 'kits/VerifiedRoot/src/verified_root.c', ROOT / 'kits/VerifiedRoot/adapters/xnu_crypto.c',
                ROOT / 'scripts/qemu-entry/verified-root-probe.c'):
@@ -133,10 +145,29 @@ for source in (ROOT / 'kits/VerifiedRoot/src/verified_root.c', ROOT / 'kits/Veri
             index += 1
         elif value in ('-MF', '-MJ'):
             index += 1
-        elif value not in ('-MD', '-MP'):
+        elif value == '-Xclang' and index + 1 < len(compile_args) and compile_args[index + 1].startswith('-W'):
+            index += 1
+        elif value == '-I' and index + 1 < len(compile_args):
+            directory = compile_args[index + 1]
+            if absent_bootstrap_headers(directory):
+                print(f'build-verified-root-probe: omitting absent bootstrap header directory {directory}', file=sys.stderr)
+            else:
+                command += [value, directory]
+            index += 1
+        elif value.startswith('-I') and len(value) > 2:
+            directory = value[2:]
+            if absent_bootstrap_headers(directory):
+                print(f'build-verified-root-probe: omitting absent bootstrap header directory {directory}', file=sys.stderr)
+            else:
+                command.append(value)
+        elif value not in ('-MD', '-MP') and not value.startswith('-W'):
             command.append(value)
         index += 1
-    command += ['-I' + str(ROOT / 'kits/VerifiedRoot/include'), '-Werror']
+    # The first compile-record pass can stop at the final link before every
+    # EXPORT_HDRS directory exists. Match build-arm-driver's explicit warning
+    # policy instead of inheriting XNU's -Weverything and stale include checks.
+    command += ['-I' + str(ROOT / 'kits/VerifiedRoot/include'), '-Wall', '-Wextra', '-Werror',
+                '-Wno-unused-parameter']
     result = subprocess.run(command, cwd=record['directory'], capture_output=True, text=True)
     (out / (source.stem + '.log')).write_text(result.stdout + result.stderr)
     if result.returncode:
