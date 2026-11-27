@@ -87,9 +87,13 @@ command.extend(['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter'])
 # suppressions with that compiler: Apple Clang on macos-15 does not recognize
 # -Wno-unnecessary-virtual-specifier, which becomes a build error under -Werror.
 compiler = command[:2] if Path(command[0]).name == 'xcrun' else command[:1]
+target = [value for value in command if value.startswith(('--target=', '-target='))]
+if not target and '-target' in command:
+    index = command.index('-target')
+    target = command[index:index + 2]
 for warning in ('-Wno-c99-designator', '-Wno-reorder-init-list',
                 '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier'):
-    probe = subprocess.run([*compiler, '-Werror=unknown-warning-option', warning,
+    probe = subprocess.run([*compiler, *target, '-Werror=unknown-warning-option', warning,
                             '-x', 'c++', '-fsyntax-only', '-'], input='', text=True,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if probe.returncode == 0:
